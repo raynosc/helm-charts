@@ -1,0 +1,59 @@
+{{ if .Values.networking }}
+{{- if or .Values.autoscaling.enabled (gt (int (default 0 .Values.deploy.replicaCount)) 0) -}}
+{{- $fullName := include "project.fullname" . -}}
+{{- $projectLabels := include "project.labels" . -}}
+{{ range .Values.networking.ingress }}
+{{ if .enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullName }}-{{ .name }}
+  labels:
+    {{- $projectLabels | nindent 4 }}
+    # Other labels
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- range .hosts }}
+  {{- if .tls }}
+  tls:
+  {{ .tls | toYaml | nindent 2 }}
+  {{- end }}
+  {{- end }}
+
+  {{- if .ingressClassName }}
+  ingressClassName: {{ .ingressClassName }}
+  {{- end }}
+  rules:
+  {{- range .hosts }}
+    - http:
+        paths:
+        {{- range .paths }}
+        - path: {{ .path }}
+          pathType: {{ .pathType }}
+          {{- if .backend }}
+          {{- with .backend }}
+          backend:
+            {{- toYaml . | nindent 12 }}
+          {{ end }}
+          {{- else }}
+          backend:
+            service:
+              name: {{ $fullName }}
+              port:
+                {{- with ( first $.Values.deploy.image.ports ) }}
+                number: {{ .servicePort }}
+                {{- end }}
+          {{ end }}
+        {{ end }}
+      {{- if .host }}
+      host: {{ .host | quote }}
+      {{- end }}
+  {{ end }}
+{{ end }}
+{{ end }}
+{{ end }}
+{{ end }}

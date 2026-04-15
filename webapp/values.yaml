@@ -1,0 +1,261 @@
+########################################
+## CONFIG | Web server values
+########################################
+nameOverride: whoami
+cluster: on-premise
+environment: develop
+team: devops
+project: devsecops
+# configMap:
+#   info.php: |
+#     <?php
+#       phpinfo();
+#     ?>
+extEnvVarsFrom:
+  enabled: false
+  # envFrom:
+  #   - configMapRef:
+  #       name: whoami-config
+  #   - secretRef:
+  #       name: whoami-secret
+  # sealedSecrets:
+  #   scope: "strict" # strict, namespace-wide, cluster-wide
+  #   secretRef:
+  #     ENV_NAME: "SEALED_SECRETS"
+  #   binaryData:
+  #     file.ext: "SEALED_SECRETS"
+
+autoscaling:
+  enabled: false
+  # minReplicas: 1
+  # maxReplicas: 5
+  # targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 75
+  # behavior:
+  #   scaleDown:
+  #     policies:
+  #       - type: Pods
+  #         value: 4
+  #         periodSeconds: 15
+  #       - type: Percent
+  #         value: 10
+  #         periodSeconds: 15
+  #     selectPolicy: Min
+  #   scaleUp:
+  #     policies:
+  #       - periodSeconds: 15
+  #         type: Pods
+  #         value: 2
+  #       - periodSeconds: 15
+  #         type: Percent
+  #         value: 100
+  #     selectPolicy: Max
+  #     stabilizationWindowSeconds: 0
+
+storage:
+  enabled: false
+  # persistentVolume:
+  #   capacity:
+  #     storage: 5Gi
+  #   nfs:
+  #     server: prod-nfs
+  #     path: /exports/openshift/pv000035
+  #   # mountOptions:
+  #   # - nfsvers=4.2
+  #   accessModes:
+  #     - ReadWriteMany
+  #     #- ReadWriteOnce
+  #     #- ReadOnlyMany
+  #   claimRef:
+  #     kind: PersistentVolumeClaim
+  #     namespace: devsecops
+  #     name: whoami
+  #   persistentVolumeReclaimPolicy: Retain
+  #   # storageClassName: nfs01
+  #   volumeMode: Filesystem
+  # persistentVolumeClaim:
+  #   storageClassName: "manual"
+  #   volumeName: whoami
+  #   volumeMode: Filesystem
+  #   accessModes:
+  #     - ReadWriteMany
+  #     - ReadWriteOnce
+  #   resources:
+  #     requests:
+  #       storage: 5Gi
+  #   selector:
+  #     matchLabels:
+  #       release: "stable"
+  #     matchExpressions:
+  #       - {key: environment, operator: In, values: [dev]}
+
+deploy:
+  # hostAliases:
+  #   - ip: "10.212.2.205"
+  #     hostnames:
+  #       - "middleware.bg.com.bo"
+  #   - ip: "10.212.2.70"
+  #     hostnames:
+  #       - "apik8s.internal.bg.com.bo"
+  imagePullSecrets:
+   - name: azure-container-registry
+   # - name: docherhub-registry
+   # - name: harbor-registry
+   # - name: nexus-registry
+    
+  replicaCount: 1
+  image:
+    repository: "traefik/whoami"
+    tag: "v1.6.1"
+    imagePullPolicy: IfNotPresent # Always, Never
+    ports:
+      - name: http
+        containerPort: 80
+        servicePort: 80
+        protocol: TCP
+      # - name: https
+      #   containerPort: 443
+      #   servicePort: 443
+      #   protocol: TCP
+    # securityContext:
+    #   allowPrivilegeEscalation: false
+    #   readOnlyRootFilesystem: true
+    #   capabilities:
+    #     add:
+    #       - NET_ADMIN
+    #       - SYS_TIME
+    #     drop:
+    #       - ALL
+  envVars:
+    TZ: "America/La_Paz"
+  # extEnvVars:
+  #   - name: BACKEND_USERNAME
+  #     valueFrom:
+  #       secretKeyRef:
+  #         name: backend-user
+  #         key: backend-username
+  #   - name: DB_USERNAME
+  #     valueFrom:
+  #       secretKeyRef:
+  #         name: db-user
+  #         key: db-username
+  
+  # command: 
+  #   - /whoami
+  # args: 
+  #   - --port=80
+  # progressDeadlineSeconds: 600
+  revisionHistoryLimit: 5
+  # dnsPolicy: ClusterFirst
+  # strategy:
+  #   type: RollingUpdate
+  #   rollingUpdate:
+  #     maxSurge: 25%
+  #     maxUnavailable: 25%
+  # nodeSelector: {}
+  # tolerations: []
+  # affinity: {}
+  # initContainers:
+  #   - name: init-myservice
+  #     image: busybox:1.28
+  #     command: ['sh', '-c', "sleep 2"]
+  # securityContext:
+  #   runAsNonRoot: true
+  #   runAsUser: 1000
+  #   runAsGroup: 3000
+  #   fsGroup: 2000
+  #   fsGroupChangePolicy: "OnRootMismatch"
+  #   supplementalGroups: [4000]
+  #   supplementalGroupsPolicy: Strict
+  #   seLinuxOptions:
+  #     level: 's0:c0,c0'
+  resources:
+    limits:
+      # cpu: 100m
+      memory: 128Mi
+    requests:
+      # cpu: 100m
+      memory: 128Mi
+  # health:
+  #   livenessProbe:
+  #     exec:
+  #       command:
+  #         - "/bin/bash"
+  #         - "-c"
+  #         - "ps |grep -v grep|grep -i processName"
+  #     periodSeconds: 15
+  #     successThreshold: 1
+  #     failureThreshold: 3
+  #   readinessProbe:
+  #     httpGet:
+  #       scheme: HTTP
+  #       path: /endpoint
+  #       port: 8080
+  #       httpHeaders:
+  #         - name: Host
+  #           value: hostname.domain
+  volumeMounts:
+    - name: tz-config
+      mountPath: /etc/localtime
+  #   - name: appsettings-cm
+  #     subPath: init-container.sh
+  #     mountPath: /docker-entrypoint-init.d/init.sh
+  #   - name: appsettings-cm
+  #     mountPath: /mnt/files/config
+  #   - name: appsettings-sec
+  #     readOnly: true
+  #     mountPath: "/etc/secret-volume"
+  #   - name: nfs-files-volume
+  #     mountPath: /mnt/files/sites
+  volumes:
+    - name: tz-config
+      hostPath:
+        path: /usr/share/zoneinfo/America/La_Paz
+        type: File
+  #   - name: appsettings-cm
+  #     configMap:
+  #       name: whoami-files
+  #   - name: appsettings-sec
+  #     secret:
+  #       secretName: whoami
+  #   - name: nfs-files-volume
+  #     nfs:
+  #       server: 10.213.2.158
+  #       path: /path/exported/in/nfs/server
+  #       readOnly: false
+
+networking:
+  # service:
+  #   type: ClusterIP # ClusterIP, NodePort, LoadBalancer
+  ingress:
+    - name: "fist"
+      enabled: false
+      hosts:
+        - host: whoami.dev.bg.com.bo
+          paths:
+            - path: /
+              pathType: Prefix # Prefix | ImplementationSpecific
+    # - name: "basic-auth"
+    #   enabled: false
+    #   ingressClassName: "kong"
+    #   annotations:
+    #     konghq.com/strip-path: "true"
+    #     konghq.com/plugins: basic-auth-plugin
+    #   hosts:
+    #     - host: whoami.dev.bg.com.bo
+    #       paths:
+    #         - path: /int/v1/context
+    #           pathType: Prefix # Prefix | ImplementationSpecific
+    #           backend:
+    #             service:
+    #               name: whoami
+    #               port:
+    #                 number: 443
+
+  kong:
+    enabled: false
+    # plugins:
+    #   - name: "basic-auth-plugin"
+    #     plugin: "basicauth"
+    #     config:
+    #       header_value: http://service.namespace.svc.cluster.local/v1/auth

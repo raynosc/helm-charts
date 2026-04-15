@@ -1,0 +1,36 @@
+apiVersion: v1
+entries:
+  webapp:
+  - annotations:
+      category: Application
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: 1.0.0
+    created: "2026-04-15T16:59:44.360684+02:00"
+    description: A flexible Helm chart for deploying web applications on Kubernetes.
+      Supports deployment, service, ingress, HPA, storage, and Kong integration.
+    digest: fabca6abc0f89bc66a15e2880abf8e3c2a191f9cf3161211755b653c9de8aa40
+    home: https://github.com/raynosc/helm-charts
+    keywords:
+    - webapp
+    - web
+    - application
+    - http
+    - deployment
+    - service
+    - ingress
+    - hpa
+    - kubernetes
+    - kong
+    maintainers:
+    - email: raynosc@email.com
+      name: Rayneris Sanchez Capote
+      url: https://github.com/raynosc
+    name: webapp
+    sources:
+    - https://github.com/raynosc/helm-charts
+    type: application
+    urls:
+    - https://raynosc.github.io/helm-charts/webapp-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-04-15T16:59:44.359873+02:00"

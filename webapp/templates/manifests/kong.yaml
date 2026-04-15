@@ -1,0 +1,18 @@
+{{ $fullname := include "project.fullname" . }}
+{{ $labels := include "project.labels" . }}
+{{- if .Values.networking.kong.enabled -}}
+{{- range .Values.networking.kong.plugins }}
+---
+apiVersion: confiuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: {{ .name }}
+  annotations:
+    kubernetes.io/ingress.class: kong
+  labels:
+    {{- $labels | nindent 4 }}
+config:
+  {{- toYaml .config | nindent 2 }}
+plugin: {{ .plugin | quote }}
+{{- end }}
+{{- end }}

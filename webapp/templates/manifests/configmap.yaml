@@ -1,0 +1,31 @@
+{{- $fullName := include "project.fullname" . -}}
+{{- $dir := printf "files/%s/%s/%s/%s/*" .Values.cluster .Values.environment .Values.project $fullName -}}
+{{- $files := .Files.Glob $dir -}}
+{{- if .Values.configMap }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullName }}
+  labels:
+    {{- include "project.labels" . | nindent 4 }}
+data:
+  {{- if .Values.configMap }}
+  {{- range $key, $val := .Values.configMap }}
+  {{ $key }}: {{ $val | quote }}
+  {{- end}}
+  {{- else}}
+  {}
+  {{- end }}
+{{- end }}
+{{- if not (empty $files) -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+name: {{ $fullName }}-files
+labels:
+{{- include "project.labels" . | nindent 4 }}
+data:
+{{ $files.AsConfig | indent 2 }}
+{{- end -}}

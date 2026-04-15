@@ -1,0 +1,22 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "project.fullname" . }}
+  labels:
+    {{- include "project.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "project.selectorLabels" . | nindent 4 }}
+  {{- if .Values.networking.service }}
+  type: {{ .Values.networking.service.type }}
+  {{- else }}
+  type: "ClusterIP"
+  {{- end }}
+  ports:
+    {{- range .Values.deploy.image.ports }}
+    - name: {{ default "http" .name }}
+      port: {{ default "80" .servicePort }}
+      targetPort: {{ default 80 .containerPort }}
+      protocol: {{ default "TCP" .protocol | upper }}
+    {{- end }}

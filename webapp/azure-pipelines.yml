@@ -1,0 +1,169 @@
+trigger: none
+pr: none
+parameters:
+- name: SOURCE
+  type: string
+  default: whoami
+- name: CLUSTER
+  type: string
+  default: on-premise
+- name: ENVIRONMENT
+  type: string
+  default: develop
+- name: TEAM
+  type: string
+  default: whoami
+- name: PROJECT
+  type: string
+  default: devsecops
+- name: APP
+  type: string
+  default: whoami
+- name: TAG
+  type: string
+  default: v1.6.1
+- name: REGISTRY
+  type: string
+  default: bgdevopsreg.azurecr.io
+
+variables:
+  - group: SEC-GROUP
+  # URL para clonar el repositorio gitops con un token PAT
+  - name: CHARTS_REPO
+    value: 'https://$(GITOPS_PAT)@dev.azure.com/BancoGanadero/BGA-DEVSECOPS/_git/charts'
+  - name: SOURCE
+    value: "${{parameters.SOURCE}}"
+  - name: CLUSTER
+    value: "${{parameters.CLUSTER}}"
+  - name: ENVIRONMENT
+    value: "${{parameters.ENVIRONMENT}}"
+  - name: TEAM
+    value: "${{parameters.TEAM}}"
+  - name: PROJECT
+    value: "${{parameters.PROJECT}}"
+  - name: APP
+    value: "${{parameters.APP}}"
+  - name: TAG
+    value: "${{parameters.TAG}}"
+  - name: MESSAGE
+    value: "CLUSTER=${{parameters.CLUSTER}} ENV=${{parameters.ENVIRONMENT}} PROJ=${{parameters.PROJECT}} APP=${{parameters.APP}} TAG=${{parameters.TAG}}"
+  - name: REGISTRY
+    value: "${{parameters.REGISTRY}}"
+
+name: $(Date:yyyyMMdd).$(Rev:r) • $(MESSAGE)
+
+stages:
+  - stage: UpdateValuesFile
+    jobs:
+      - job: UpdateValuesFileJob
+        steps:
+          - task: "Bash@3"
+            displayName: 'Print params/vars'
+            inputs: 
+              targetType: 'inline'
+              script: |
+                echo "{SOURCE: $(SOURCE), CLUSTER: $(CLUSTER), ENVIRONMENT: $(ENVIRONMENT), PROJECT: $(PROJECT), APP: $(APP), TAG: $(TAG), TEAM: $(TEAM)}"
+          
+          - script: |
+              git clone --branch main $(CHARTS_REPO)
+            displayName: "Get GitOps Infrastructure Repo"
+            workingDirectory: '$(Agent.TempDirectory)'
+
+          - script: |
+              echo "Setting variables and parameters..."
+              PROJECT=${PROJECT,,}
+              APP=${APP,,}
+              CLUSTER=${CLUSTER,,}
+              COPY_FILE="./webapp/values.yaml" 
+
+              [ $TEAM == "ganamovil" ] && CLUSTER="on-prem-ngm"
+              case $ENVIRONMENT in
+                  main|master|prod|production)
+                    [[ "$PROJECT" == "middleware" ]] && CLUSTER="on-prem-middl"
+                    [ -f ./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml"
+                    [ -f ./webapp/values/$CLUSTER/staging/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/staging/$PROJECT/$APP.yaml"
+                    [ -f ./webapp/values/$CLUSTER/release/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/release/$PROJECT/$APP.yaml"
+                    ENVIRONMENT="production";;
+                  release|prep|preprod)
+                    [ -f ./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml"
+                    [ -f ./webapp/values/$CLUSTER/staging/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/staging/$PROJECT/$APP.yaml"
+                    ENVIRONMENT="release";;
+                  uat|User_Acceptance_Testing|atesting)
+                    [ -f ./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml"
+                    [ -f ./webapp/values/$CLUSTER/staging/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/staging/$PROJECT/$APP.yaml"
+                    ENVIRONMENT="uat";;
+                  stag|staging|test|testing)
+                    [ -f ./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml ] && COPY_FILE="./webapp/values/$CLUSTER/develop/$PROJECT/$APP.yaml"
+                    ENVIRONMENT="staging";;
+                  *)
+                    ENVIRONMENT="develop";;
+              esac
+
+              VALUES_PATH="./webapp/values/$CLUSTER/$ENVIRONMENT/$PROJECT"
+              VALUES_FILE="$VALUES_PATH/$APP.yaml"
+
+              echo "Values file: $VALUES_FILE"
+
+              if [ ! -f $VALUES_FILE ]; then
+                [ -d $VALUES_PATH ] || mkdir -p $VALUES_PATH
+                echo "Create new application $APP in $PROJECT project"
+                cp -fv $COPY_FILE $VALUES_FILE
+                sed -i "s/nameOverride: .*/nameOverride: $APP/g" "$VALUES_FILE"
+                sed -i "s/cluster: .*/cluster: $CLUSTER/g" "$VALUES_FILE"
+                sed -i "s/environment: .*/environment: $ENVIRONMENT/g" "$VALUES_FILE"
+                sed -i "s/team: .*/team: $TEAM/g" "$VALUES_FILE"
+                sed -i "s/project: .*/project: $PROJECT/g" "$VALUES_FILE"
+                sed -i "s/enabled: .*/enabled: false/g" "$VALUES_FILE"
+                sed -i "s/repository: .*/repository: $REGISTRY\/$PROJECT\/$APP/g" "$VALUES_FILE"
+              fi
+
+              OLD=$(grep -i "tag:" $VALUES_FILE|cut -d: -f2|sed 's/"//g; s/ //g;')
+              echo "Update tag: OLD=$OLD <-> NEW=$TAG"
+              sed -i "s/tag: .*/tag: \"$TAG\"/g" "$VALUES_FILE"
+
+              echo "Configuring Git for commits..."
+              git config --global user.email "cicd@bg.com.bo"
+              git config --global --add push.autoSetupRemote true
+              git config --global user.name "Azure Devops"
+              git add $VALUES_FILE
+
+              echo "Work with image-puller chart..."
+              VALUES_PATH="./image-puller/values/$CLUSTER/$ENVIRONMENT"
+              IMG_PULLER_VALUES_FILE="$VALUES_PATH/$PROJECT.yaml"
+              if [ -f $IMG_PULLER_VALUES_FILE ]; then
+                echo "Values file: $IMG_PULLER_VALUES_FILE"
+                GROUP="${PROJECT}-${APP}"
+                NEW_IMAGE="${REGISTRY}/${PROJECT}/${APP}:${TAG}"
+                IMAGES_STRING=$(yq e '.configMap.images' "$IMG_PULLER_VALUES_FILE")
+                NEW_IMAGES_STRING=""
+                UPDATED=false
+                IFS=';' read -ra IMAGES <<< "$IMAGES_STRING"
+                for IMG in "${IMAGES[@]}"; do
+                  IMG=$(echo "$IMG" | xargs)
+                  [[ -z "$IMG" ]] && continue
+                  NAME=$(echo "$IMG" | cut -d'=' -f1)
+                  VALUE=$(echo "$IMG" | cut -d'=' -f2)
+                  if [[ "$NAME" == "$GROUP" ]]; then
+                    NEW_IMAGES_STRING+="$GROUP=$NEW_IMAGE;"
+                    UPDATED=true
+                  else
+                    NEW_IMAGES_STRING+="$NAME=$VALUE;"
+                  fi
+                done
+                if [[ "$UPDATED" == "false" ]]; then
+                  echo "Adding new $GROUP"
+                  NEW_IMAGES_STRING+="$GROUP=$NEW_IMAGE;"
+                fi
+                NEW_IMAGES_STRING=$(echo "$NEW_IMAGES_STRING" | sed 's/[[:space:]]*$//')
+                yq e -i ".configMap.images = \"$NEW_IMAGES_STRING\"" $IMG_PULLER_VALUES_FILE
+                sed "s/;/;\n    /g" $IMG_PULLER_VALUES_FILE > $IMG_PULLER_VALUES_FILE.tmp
+                mv $IMG_PULLER_VALUES_FILE.tmp $IMG_PULLER_VALUES_FILE
+                echo "✔️ Result:"
+                yq e '.configMap.images' "$IMG_PULLER_VALUES_FILE"| sed "s/;/;\n/g"
+                git add $IMG_PULLER_VALUES_FILE
+              fi
+
+              git commit -m "CI: ENV=$ENVIRONMENT PRO=$PROJECT APP=$APP TAG=$TAG"
+              git push origin main
+            workingDirectory: '$(Agent.TempDirectory)/charts/'
+
